@@ -2,10 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../application/home_live_controller.dart';
 import '../../core/constants.dart';
+import '../../domain/models/correction.dart';
+import '../../domain/recommendation/task_matcher.dart';
 import '../../providers/app_providers.dart';
+import '../correction/correction_sheet.dart';
 import 'widgets/flow_map.dart';
 
 class HomePage extends ConsumerStatefulWidget {
@@ -26,6 +30,85 @@ class _HomePageState extends ConsumerState<HomePage> {
     });
   }
 
+  Future<bool> _openCorrection(
+    HomeLiveState state,
+    double newInvestment,
+    double newDepletion,
+  ) async {
+    // 4.2.3：拖动松手后先打开原因面板，不直接修改数据库。
+    final result = await showModalBottomSheet<CorrectionSheetResult>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: false,
+      builder: (context) => CorrectionSheet(
+        oldInvestment: state.evaluation.investment,
+        oldDepletion: state.evaluation.depletion,
+        newInvestment: newInvestment,
+        newDepletion: newDepletion,
+        currentScene: state.session.scene,
+      ),
+    );
+    // 用户取消时返回 false，FlowMap 会清除预览并恢复原坐标。
+    if (result == null || !mounted) {
+      return false;
+    }
+
+    try {
+      // 4.2.4～4.2.5：把坐标、原因、证据和快照 ID 组成纠错草稿。
+      await ref
+          .read(homeLiveControllerProvider)
+          .applyCorrection(
+            CorrectionDraft(
+              snapshotId: state.snapshot.id,
+              reason: result.reason,
+              oldInvestment: state.evaluation.investment,
+              oldDepletion: state.evaluation.depletion,
+              newInvestment: newInvestment,
+              newDepletion: newDepletion,
+              oldQuadrant: state.evaluation.quadrant,
+              newQuadrant: _quadrantAt(
+                // 拖动只给新坐标，这里按当前阈值重新推导目标象限。
+                newInvestment,
+                newDepletion,
+                state.evaluation.investmentThreshold,
+                state.evaluation.depletionThreshold,
+              ),
+              evidence: state.evidence.toJson(),
+              // 只有“场景标签错了”时该字段才非空。
+              correctedScene: result.correctedScene,
+            ),
+          );
+      if (mounted) {
+        // 事务成功后才提示用户，避免界面声称保存成功但数据库实际失败。
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('已记录纠正，并更新临时基线')));
+      }
+      return true;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('纠正保存失败：$error')));
+      }
+      return false;
+    }
+  }
+
+  Future<void> _undo(HomeLiveController controller, String id) async {
+    try {
+      // 4.2.5：撤销操作由 Controller 统一恢复基线和页面状态。
+      await controller.undoCorrection(id);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('已撤销纠正')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('撤销失败：$error')));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = ref.watch(homeLiveControllerProvider);
@@ -41,6 +124,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
+            // 场景区：切换场景会结束旧会话并开始新会话。
             Text('当前场景', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 10),
             SingleChildScrollView(
@@ -67,17 +151,49 @@ class _HomePageState extends ConsumerState<HomePage> {
             Text('心流地图', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 10),
             FlowMap(
+              // 4.2.2～4.2.3：地图拖动结束后，回调首页打开纠错面板。
               investment: state.evaluation.investment,
               depletion: state.evaluation.depletion,
               confidence: state.evaluation.confidence,
               quadrant: state.evaluation.quadrant,
+              onCorrectionRequested: controller.isCorrectionBusy
+                  ? null
+                  : (investment, depletion) =>
+                        _openCorrection(state, investment, depletion),
             ),
             const SizedBox(height: 20),
-            _StateOverview(state: state),
+            _StateOverview(
+              // 状态卡中的“不对”和地图拖动进入同一套纠错流程。
+              state: state,
+              onWrong: controller.isCorrectionBusy
+                  ? null
+                  : () => _openCorrection(
+                      state,
+                      state.evaluation.investment,
+                      state.evaluation.depletion,
+                    ),
+            ),
             const SizedBox(height: 20),
             _Coordinates(state: state),
             const SizedBox(height: 20),
             _EvidenceSummary(state: state),
+            const SizedBox(height: 20),
+            _CalibrationCard(
+              // 4.2.6：最新纠正、撤销按钮和 7 天统计。
+              summary: controller.calibration,
+              latestCorrection: controller.latestCorrection,
+              busy: controller.isCorrectionBusy,
+              onUndo: controller.latestCorrection == null
+                  ? null
+                  : () => _undo(controller, controller.latestCorrection!.id),
+            ),
+            const SizedBox(height: 20),
+            _RecommendationCard(
+              // 4.2.8～4.2.9：首页只显示 Controller 选出的唯一任务。
+              state: state,
+              recommendation: controller.recommendation,
+              onOpenTasks: () => context.push('/tasks'),
+            ),
           ],
         );
       },
@@ -127,9 +243,11 @@ class _LoadingOrError extends StatelessWidget {
 }
 
 class _StateOverview extends StatelessWidget {
-  const _StateOverview({required this.state});
+  // 4.2.3：展示当前状态，并允许用户通过“不对”进入纠错。
+  const _StateOverview({required this.state, required this.onWrong});
 
   final HomeLiveState state;
+  final VoidCallback? onWrong;
 
   @override
   Widget build(BuildContext context) {
@@ -172,6 +290,23 @@ class _StateOverview extends StatelessWidget {
           Text(
             reason ?? _quadrantDescription(evaluation.quadrant),
             style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              TextButton.icon(
+                // 与拖动地图不同，这里不改变坐标，只允许修正原因或场景。
+                onPressed: onWrong,
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text('不对'),
+              ),
+              if (state.snapshot.corrected)
+                Chip(
+                  visualDensity: VisualDensity.compact,
+                  avatar: const Icon(Icons.check_circle_outline, size: 16),
+                  label: const Text('已纠正'),
+                ),
+            ],
           ),
         ],
       ),
@@ -301,6 +436,161 @@ class _EvidenceChip extends StatelessWidget {
   }
 }
 
+class _CalibrationCard extends StatelessWidget {
+  // 4.2.6：最近 7 天校准摘要卡片。
+  const _CalibrationCard({
+    required this.summary,
+    required this.latestCorrection,
+    required this.busy,
+    required this.onUndo,
+  });
+
+  final CalibrationSummary? summary;
+  final Correction? latestCorrection;
+  final bool busy;
+  final VoidCallback? onUndo;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = summary ?? CalibrationSummary.empty();
+    // 一致率转成百分点，方便普通用户理解。
+    final deltaPoints = (value.consistencyDelta * 100).round();
+    final deltaText = deltaPoints > 0 ? '+$deltaPoints%' : '$deltaPoints%';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('最近 7 天校准', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text('纠正次数 ${value.correctionCount}')),
+                  Text(
+                    // 样本少于 5 条时隐藏变化率，避免给出不稳定结论。
+                    value.hasEnoughSamples
+                        ? '校准集一致率变化 $deltaText'
+                        : '样本不足，暂不展示变化率',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '基于最近 7 天纠正记录估计，当前样本 ${value.sampleCount} 条。',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (latestCorrection != null) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '最近一次：${_reasonLabel(latestCorrection!.reason)}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                    TextButton(
+                      // 4.2.5：最近一条纠正可以直接撤销。
+                      onPressed: busy ? null : onUndo,
+                      child: const Text('撤销'),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RecommendationCard extends StatelessWidget {
+  // 4.2.8～4.2.9：唯一任务推荐及其依据。
+  const _RecommendationCard({
+    required this.state,
+    required this.recommendation,
+    required this.onOpenTasks,
+  });
+
+  final HomeLiveState state;
+  final TaskRecommendation? recommendation;
+  final VoidCallback onOpenTasks;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = recommendation;
+    // 苦撑和模糊不发学习任务，只给出当前阶段建议。
+    final message = switch (state.evaluation.quadrant) {
+      Quadrant.struggle => '当前更适合先恢复，不推送学习任务。',
+      Quadrant.fuzzy => '当前判断不够稳定，先保持现有节奏。',
+      _ => '暂时没有匹配的启用任务。',
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '下一步建议',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            TextButton(onPressed: onOpenTasks, child: const Text('任务库')),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primaryContainer,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: item == null
+              ? Text(message)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      // 任务标题、认知负荷和时长是用户决定是否执行的核心信息。
+                      item.task.title,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${item.task.cognitiveLoad.label} · '
+                      '预计 ${item.task.estimatedMinutes} 分钟',
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      // 推荐依据必须解释“为什么现在推荐它”。
+                      item.reasonText,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
 Color _quadrantColor(Quadrant quadrant) {
   return switch (quadrant) {
     Quadrant.flow => const Color(0xFF2F6D5A),
@@ -308,6 +598,38 @@ Color _quadrantColor(Quadrant quadrant) {
     Quadrant.idle => const Color(0xFF476B8F),
     Quadrant.struggle => const Color(0xFFA64545),
     Quadrant.fuzzy => const Color(0xFF6B6B6B),
+  };
+}
+
+Quadrant _quadrantAt(
+  double investment,
+  double depletion,
+  double investmentThreshold,
+  double depletionThreshold,
+) {
+  if ((investment >= fuzzyLower && investment <= fuzzyUpper) ||
+      (depletion >= fuzzyLower && depletion <= fuzzyUpper)) {
+    return Quadrant.fuzzy;
+  }
+  final highInvestment = investment >= investmentThreshold;
+  final highDepletion = depletion >= depletionThreshold;
+  if (highInvestment && !highDepletion) {
+    return Quadrant.flow;
+  }
+  if (highInvestment && highDepletion) {
+    return Quadrant.challenge;
+  }
+  if (!highInvestment && highDepletion) {
+    return Quadrant.struggle;
+  }
+  return Quadrant.fuzzy;
+}
+
+String _reasonLabel(CorrectionReason reason) {
+  return switch (reason) {
+    CorrectionReason.wrongState => '不是这个状态',
+    CorrectionReason.wrongScene => '场景标签错了',
+    CorrectionReason.inaccurateData => '数据不准',
   };
 }
 
