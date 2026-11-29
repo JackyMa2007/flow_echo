@@ -54,6 +54,20 @@ void main() {
     expect(find.text('指纹'), findsOneWidget);
     expect(find.text('回顾'), findsOneWidget);
 
+    await tester.scrollUntilVisible(
+      find.text('不对'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('不对'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('不对'));
+    await tester.pumpAndSettle();
+    expect(find.text('这次哪里不对？'), findsOneWidget);
+    expect(find.text('不是这个状态'), findsOneWidget);
+    expect(find.text('场景标签错了'), findsOneWidget);
+    expect(find.text('数据不准'), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
     await tester.runAsync(database.close);
