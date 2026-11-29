@@ -21,6 +21,13 @@ const int confidenceSampleTarget = 12;
 const int sensorGapMinutes = 5;
 // 连续学习达到90分钟时，视为持续负荷达到上限。
 const int sustainedLoadMinutes = 90;
+const int calibrationMinimumSamples = 5;
+const double correctedBoundaryStep = 0.02;
+const double inaccurateDataEwmaAlpha = 0.15;
+const double wrongStateSegmentMultiplier = 0.6;
+const double wrongSceneSegmentMultiplier = 0.5;
+const double inaccurateDataSegmentMultiplier = 0.6;
+const Duration temporaryBaselineValidity = Duration(days: 7);
 
 // 以下数字是特征公式的可调参数，统一放在这里，避免散落在算法文件中。
 const double minimumHeartRateStd = 1.0;
