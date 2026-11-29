@@ -112,13 +112,24 @@ class _FlowMapState extends State<FlowMap> {
             final size = constraints.biggest;
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onPanStart: widget.onCorrectionRequested == null
+              onHorizontalDragStart: widget.onCorrectionRequested == null
                   ? null
                   : (details) => _updatePreview(details.localPosition, size),
-              onPanUpdate: widget.onCorrectionRequested == null
+              onHorizontalDragUpdate: widget.onCorrectionRequested == null
                   ? null
                   : (details) => _updatePreview(details.localPosition, size),
-              onPanEnd: widget.onCorrectionRequested == null || _submitting
+              onHorizontalDragEnd:
+                  widget.onCorrectionRequested == null || _submitting
+                  ? null
+                  : (_) => _finishDrag(),
+              onVerticalDragStart: widget.onCorrectionRequested == null
+                  ? null
+                  : (details) => _updatePreview(details.localPosition, size),
+              onVerticalDragUpdate: widget.onCorrectionRequested == null
+                  ? null
+                  : (details) => _updatePreview(details.localPosition, size),
+              onVerticalDragEnd:
+                  widget.onCorrectionRequested == null || _submitting
                   ? null
                   : (_) => _finishDrag(),
               child: CustomPaint(

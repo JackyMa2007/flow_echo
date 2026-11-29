@@ -80,6 +80,7 @@ const List<String> v1Statements = [
     before_baseline_json TEXT NOT NULL,
     after_baseline_json TEXT NOT NULL,
     affected_segment_id TEXT,
+    before_segment_weight REAL,
     created_at INTEGER NOT NULL,
     undone_at INTEGER
   )
@@ -158,7 +159,17 @@ Future<void> createV1(Database db, int version) async {
 
 ///版本升级迁移函数，当前是首个版本，后续迭代新增表/字段写在这里
 Future<void> migrate(Database db, int oldVersion, int newVersion) async {
-  // Version 1 is the first schema. Future migrations belong here.
+  if (oldVersion < 2) {
+    final columns = await db.rawQuery('PRAGMA table_info(correction)');
+    final hasWeight = columns.any(
+      (column) => column['name'] == 'before_segment_weight',
+    );
+    if (!hasWeight) {
+      await db.execute(
+        'ALTER TABLE correction ADD COLUMN before_segment_weight REAL',
+      );
+    }
+  }
 }
 
 ///种子数据：批量插入初始推荐任务，冲突时跳过，保证重置数据后任务库还在

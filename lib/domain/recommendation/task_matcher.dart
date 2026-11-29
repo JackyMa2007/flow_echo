@@ -119,7 +119,7 @@ class TaskMatcher {
     // 4.2.9：推荐依据必须明确状态、连续时长、负荷和预计完成时间。
     final load = task.cognitiveLoad.label;
     return switch (state.quadrant) {
-      Quadrant.flow => '当前处于顺流期，推荐${load}且适配顺流的任务，减少切换。',
+      Quadrant.flow => '当前处于顺流期，推荐$load且适配顺流的任务，减少切换。',
       Quadrant.challenge =>
         '当前处于攻坚期，已连续学习${state.evidence.continuousMinutes.round()}分钟，'
             '推荐${task.estimatedMinutes}分钟内可完成的中等负荷任务。',

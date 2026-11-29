@@ -50,6 +50,28 @@ class SceneCoordinator {
     _latestEvaluation = evaluation;
   }
 
+  /// 修正当前活动场景的标签，不产生新的场景会话。
+  Future<SceneSession?> correctScene(SceneType scene) async {
+    final current = _activeSession;
+    if (current == null) {
+      return null;
+    }
+    if (current.scene == scene) {
+      return current;
+    }
+
+    await _repository.updateScene(id: current.id, scene: scene);
+    final corrected = SceneSession(
+      id: current.id,
+      scene: scene,
+      startedAt: current.startedAt,
+      endedAt: current.endedAt,
+      endReason: current.endReason,
+    );
+    _activeSession = corrected;
+    return corrected;
+  }
+
   /// 切换场景：结束旧场景、保存最后快照、开始新场景。
   Future<SceneSession> switchScene(
     SceneType nextScene, {

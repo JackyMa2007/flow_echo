@@ -18,7 +18,7 @@ class Correction {
     required this.afterBaseline,
     required this.createdAt,
     this.affectedSegmentId,
-    this.beforeSegmentWeight, //[new]
+    this.beforeSegmentWeight,
     this.undoneAt,
   });
 
@@ -58,7 +58,7 @@ class Correction {
   /// 本次修正影响的学习片段id（可选）
   final String? affectedSegmentId;
 
-  /// 修正前的片段权重，用于精确撤销。//[new]
+  /// 修正前的片段权重，用于精确撤销。
   final double? beforeSegmentWeight;
 
   /// 修正创建时间
@@ -66,7 +66,6 @@ class Correction {
 
   /// 撤销时间；不为空代表这条修正已经被撤销
   final DateTime? undoneAt;
-  //[new]
   Correction copyWith({DateTime? undoneAt}) {
     return Correction(
       id: id,
@@ -133,7 +132,6 @@ class Correction {
   }
 }
 
-///[new]
 /// 4.2.3～4.2.5：页面提交给纠正仓库的不可变草稿。
 ///
 /// 拖拽只负责产生新坐标和用户选择的原因；写入快照、更新基线、

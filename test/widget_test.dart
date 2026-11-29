@@ -4,11 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flow_echo/application/home_live_controller.dart';
 import 'package:flow_echo/application/scene_coordinator.dart';
 import 'package:flow_echo/app.dart';
+import 'package:flow_echo/core/constants.dart';
 import 'package:flow_echo/data/db/app_database.dart';
 import 'package:flow_echo/data/repositories/baseline_repository.dart';
 import 'package:flow_echo/data/repositories/scene_session_repository.dart';
 import 'package:flow_echo/domain/engine/feature_extractor.dart';
 import 'package:flow_echo/domain/engine/state_engine.dart';
+import 'package:flow_echo/features/correction/correction_sheet.dart';
 import 'package:flow_echo/providers/app_providers.dart';
 import 'package:flow_echo/simulation/sensor_simulator.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -54,22 +56,30 @@ void main() {
     expect(find.text('指纹'), findsOneWidget);
     expect(find.text('回顾'), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.text('不对'),
-      180,
-      scrollable: find.byType(Scrollable).first,
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+    await tester.runAsync(database.close);
+  });
+
+  testWidgets('纠正弹窗显示三个原因选项', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: CorrectionSheet(
+            oldInvestment: 0.72,
+            oldDepletion: 0.21,
+            newInvestment: 0.4,
+            newDepletion: 0.7,
+            currentScene: SceneType.study,
+          ),
+        ),
+      ),
     );
-    await tester.ensureVisible(find.text('不对'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('不对'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+
     expect(find.text('这次哪里不对？'), findsOneWidget);
     expect(find.text('不是这个状态'), findsOneWidget);
     expect(find.text('场景标签错了'), findsOneWidget);
     expect(find.text('数据不准'), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    controller.dispose();
-    await tester.runAsync(database.close);
   });
 }

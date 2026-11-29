@@ -31,6 +31,32 @@ class StateEvaluation {
   /// 模糊状态必须带可读原因，不能只显示“模糊”两个字。
   String? get ambiguityText => ambiguityReason?.label;
 
+  /// 用户纠正后复制一份新结果，同时允许显式清除模糊原因。
+  StateEvaluation copyWith({
+    Quadrant? quadrant,
+    double? investment,
+    double? depletion,
+    double? confidence,
+    double? investmentThreshold,
+    double? depletionThreshold,
+    Evidence? evidence,
+    AmbiguityReason? ambiguityReason,
+    bool clearAmbiguityReason = false,
+  }) {
+    return StateEvaluation(
+      quadrant: quadrant ?? this.quadrant,
+      investment: investment ?? this.investment,
+      depletion: depletion ?? this.depletion,
+      confidence: confidence ?? this.confidence,
+      investmentThreshold: investmentThreshold ?? this.investmentThreshold,
+      depletionThreshold: depletionThreshold ?? this.depletionThreshold,
+      evidence: evidence ?? this.evidence,
+      ambiguityReason: clearAmbiguityReason
+          ? null
+          : ambiguityReason ?? this.ambiguityReason,
+    );
+  }
+
   Map<String, Object?> toJson() {
     return {
       'quadrant': quadrant.name,

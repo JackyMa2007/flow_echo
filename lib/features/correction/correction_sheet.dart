@@ -190,15 +190,13 @@ class _ReasonTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 4.2.4：三个单选项共用同一个组件，避免重复 UI 代码。
-    return RadioListTile<CorrectionReason>(
+    final selected = groupValue == value;
+    return ListTile(
       contentPadding: EdgeInsets.zero,
-      value: value,
-      groupValue: groupValue,
-      onChanged: (selected) {
-        if (selected != null) {
-          onChanged(selected);
-        }
-      },
+      onTap: () => onChanged(value),
+      leading: Icon(
+        selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+      ),
       title: Text(title),
       subtitle: Text(subtitle),
     );

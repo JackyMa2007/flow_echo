@@ -76,6 +76,39 @@ class BaselineState {
   /// 是否启用这条基线，同一时间只激活一条
   final bool isActive;
 
+  /// 创建一份修改后的基线，未传入的字段保持原值。
+  BaselineState copyWith({
+    String? id,
+    String? kind,
+    DateTime? effectiveAt,
+    DateTime? expiresAt,
+    double? heartRate,
+    double? heartRateStd,
+    double? hrv,
+    double? inputActivity,
+    double? unlockPer10Min,
+    double? investmentThreshold,
+    double? depletionThreshold,
+    String? source,
+    bool? isActive,
+  }) {
+    return BaselineState(
+      id: id ?? this.id,
+      kind: kind ?? this.kind,
+      effectiveAt: effectiveAt ?? this.effectiveAt,
+      expiresAt: expiresAt ?? this.expiresAt,
+      heartRate: heartRate ?? this.heartRate,
+      heartRateStd: heartRateStd ?? this.heartRateStd,
+      hrv: hrv ?? this.hrv,
+      inputActivity: inputActivity ?? this.inputActivity,
+      unlockPer10Min: unlockPer10Min ?? this.unlockPer10Min,
+      investmentThreshold: investmentThreshold ?? this.investmentThreshold,
+      depletionThreshold: depletionThreshold ?? this.depletionThreshold,
+      source: source ?? this.source,
+      isActive: isActive ?? this.isActive,
+    );
+  }
+
   /// 转为数据库存储map（toMap给sqflite入库）
   Map<String, Object?> toMap() {
     return {

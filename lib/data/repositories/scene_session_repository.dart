@@ -53,6 +53,20 @@ class SceneSessionRepository {
     return SceneSession.fromMap(rows.first);
   }
 
+  /// 用户选择“场景标签错了”后，只修正场景，不结束当前会话。
+  Future<void> updateScene({
+    required String id,
+    required SceneType scene,
+  }) async {
+    final db = await _database.database;
+    await db.update(
+      'scene_session',
+      {'scene': scene.name},
+      where: 'id = ? AND ended_at IS NULL',
+      whereArgs: [id],
+    );
+  }
+
   /// 单独结束场景，例如暂停应用或用户手动停止。
   Future<void> completeSession({
     required String id,
