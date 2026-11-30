@@ -7,6 +7,7 @@ import '../features/history/history_page.dart';
 import '../features/home/home_page.dart';
 import '../features/review/weekly_review_page.dart';
 import '../features/settings/settings_page.dart';
+import '../features/tasks/task_page.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
@@ -52,6 +53,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/settings',
         builder: (context, state) => const SettingsPage(),
       ),
+      GoRoute(path: '/tasks', builder: (context, state) => const TaskPage()),
     ],
   );
 });
