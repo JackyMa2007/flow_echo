@@ -1,0 +1,21 @@
+{
+  "version": "beta-v0.1",
+  "featureCount": 12,
+  "featureNames": [
+    "timeSin",
+    "timeCos",
+    "isStudy",
+    "isClass",
+    "durationNorm",
+    "hasSmallGoal",
+    "walkedBefore",
+    "coffeeBefore",
+    "musicBefore",
+    "alone",
+    "lowFrequencyNoise",
+    "taskTypeCode"
+  ],
+  "trainingSamples": 320,
+  "positiveSamples": 215,
+  "trainedAt": "2026-11-30T14:13:45.851962+00:00"
+}

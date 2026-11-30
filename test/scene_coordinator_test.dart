@@ -4,7 +4,9 @@ import 'package:flow_echo/data/db/app_database.dart';
 import 'package:flow_echo/data/repositories/scene_session_repository.dart';
 import 'package:flow_echo/data/repositories/state_repository.dart';
 import 'package:flow_echo/domain/engine/evidence.dart';
+import 'package:flow_echo/domain/engine/segmenter.dart';
 import 'package:flow_echo/domain/engine/state_evaluation.dart';
+import 'package:flow_echo/domain/models/state_snapshot.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -25,7 +27,11 @@ void main() {
     );
     sessionRepository = SceneSessionRepository(database);
     stateRepository = StateRepository(database);
-    coordinator = SceneCoordinator(sessionRepository);
+    coordinator = SceneCoordinator(
+      sessionRepository,
+      stateRepository: stateRepository,
+      segmenter: const Segmenter(),
+    );
   });
 
   tearDown(() async {
@@ -149,7 +155,10 @@ void main() {
       SceneType.rest,
       startedAt: startedAt,
     );
-    final restoredCoordinator = SceneCoordinator(sessionRepository);
+    final restoredCoordinator = SceneCoordinator(
+      sessionRepository,
+      stateRepository: stateRepository,
+    );
 
     final restored = await restoredCoordinator.restoreActiveSession();
 
@@ -222,5 +231,124 @@ void main() {
     expect(restoredOld!.endedAt, isNull);
     expect(active!.id, oldSession.id);
     expect((await db.query('scene_session')), hasLength(1));
+  });
+
+  test('60分钟学习场景切换时生成3条20分钟片段', () async {
+    final session = await coordinator.startScene(
+      SceneType.study,
+      startedAt: startedAt,
+    );
+
+    await coordinator.switchScene(
+      SceneType.classSession,
+      switchedAt: startedAt.add(const Duration(minutes: 60)),
+    );
+
+    final db = await database.database;
+    final rows = await db.query(
+      'study_segment',
+      where: 'scene_session_id = ?',
+      whereArgs: [session.id],
+      orderBy: 'started_at ASC',
+    );
+    expect(rows, hasLength(3));
+    expect(rows.every((row) => row['included_in_training'] == 1), isTrue);
+  });
+
+  test('不足20分钟不生成学习片段', () async {
+    final session = await coordinator.startScene(
+      SceneType.study,
+      startedAt: startedAt,
+    );
+
+    await coordinator.switchScene(
+      SceneType.classSession,
+      switchedAt: startedAt.add(const Duration(minutes: 19)),
+    );
+
+    final db = await database.database;
+    final rows = await db.query(
+      'study_segment',
+      where: 'scene_session_id = ?',
+      whereArgs: [session.id],
+    );
+    expect(rows, isEmpty);
+  });
+
+  test('娱乐片段会保存但不参与训练', () async {
+    final session = await coordinator.startScene(
+      SceneType.entertainment,
+      startedAt: startedAt,
+    );
+
+    await coordinator.switchScene(
+      SceneType.study,
+      switchedAt: startedAt.add(const Duration(minutes: 60)),
+    );
+
+    final db = await database.database;
+    final rows = await db.query(
+      'study_segment',
+      where: 'scene_session_id = ?',
+      whereArgs: [session.id],
+    );
+    expect(rows, hasLength(3));
+    expect(rows.every((row) => row['included_in_training'] == 0), isTrue);
+  });
+
+  test('手动停止20分钟场景也会结算1条片段', () async {
+    final session = await coordinator.startScene(
+      SceneType.study,
+      startedAt: startedAt,
+    );
+
+    await coordinator.stopScene(
+      endedAt: startedAt.add(const Duration(minutes: 20)),
+    );
+
+    final db = await database.database;
+    final rows = await db.query(
+      'study_segment',
+      where: 'scene_session_id = ?',
+      whereArgs: [session.id],
+    );
+    expect(rows, hasLength(1));
+  });
+
+  test('快照状态会用于生成片段标签', () async {
+    final session = await coordinator.startScene(
+      SceneType.study,
+      startedAt: startedAt,
+    );
+    for (var index = 0; index < 40; index++) {
+      await stateRepository.insertSnapshot(
+        StateSnapshot(
+          id: 'flow-$index',
+          sceneSessionId: session.id,
+          calculatedAt: startedAt.add(Duration(seconds: index * 30)),
+          investment: 0.8,
+          depletion: 0.2,
+          confidence: 0.9,
+          quadrant: Quadrant.flow,
+          evidence: const {'sampleCount': 12},
+          templateText: '顺流',
+          displayText: '顺流',
+        ),
+      );
+    }
+
+    await coordinator.switchScene(
+      SceneType.classSession,
+      switchedAt: startedAt.add(const Duration(minutes: 20)),
+    );
+
+    final db = await database.database;
+    final rows = await db.query(
+      'study_segment',
+      where: 'scene_session_id = ?',
+      whereArgs: [session.id],
+    );
+    expect(rows, hasLength(1));
+    expect(rows.single['label'], 'flow');
   });
 }

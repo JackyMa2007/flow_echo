@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../application/home_live_controller.dart';
 import '../../core/constants.dart';
 import '../../domain/models/correction.dart';
+import '../../domain/models/recovery_activity.dart';
 import '../../domain/recommendation/task_matcher.dart';
 import '../../providers/app_providers.dart';
 import '../correction/correction_sheet.dart';
@@ -120,6 +121,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         if (state == null) {
           return _LoadingOrError(controller: controller);
         }
+        final recoveryAsync = ref.watch(
+          recoveryRecommendationProvider(state.session.scene),
+        );
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -192,6 +196,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               // 4.2.8～4.2.9：首页只显示 Controller 选出的唯一任务。
               state: state,
               recommendation: controller.recommendation,
+              recovery: recoveryAsync.value,
               onOpenTasks: () => context.push('/tasks'),
             ),
           ],
@@ -523,11 +528,13 @@ class _RecommendationCard extends StatelessWidget {
   const _RecommendationCard({
     required this.state,
     required this.recommendation,
+    required this.recovery,
     required this.onOpenTasks,
   });
 
   final HomeLiveState state;
   final TaskRecommendation? recommendation;
+  final RecoveryRecommendation? recovery;
   final VoidCallback onOpenTasks;
 
   @override
@@ -563,7 +570,28 @@ class _RecommendationCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
           ),
           child: item == null
-              ? Text(message)
+              ? recovery != null &&
+                        state.evaluation.quadrant == Quadrant.struggle
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            recovery!.activity.name,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '预计 ${recovery!.activity.expectedMinutes} 分钟 · '
+                            '${recovery!.activity.channel}',
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            recovery!.reasonText,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      )
+                    : Text(message)
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

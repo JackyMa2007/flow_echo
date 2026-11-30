@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../core/constants.dart';
 import '../../domain/models/scene_session.dart';
 import '../../domain/models/state_snapshot.dart';
+import '../../domain/models/study_segment.dart';
 import '../db/app_database.dart';
 
 /// 负责场景会话的读取、开始、结束和原子切换。
@@ -72,14 +73,35 @@ class SceneSessionRepository {
     required String id,
     required DateTime endedAt,
     required SceneEndReason reason,
+    StateSnapshot? finalSnapshot,
+    List<StudySegment> segments = const <StudySegment>[],
   }) async {
     final db = await _database.database;
-    await db.update(
-      'scene_session',
-      {'ended_at': endedAt.millisecondsSinceEpoch, 'end_reason': reason.value},
-      where: 'id = ? AND ended_at IS NULL',
-      whereArgs: [id],
-    );
+    await db.transaction((transaction) async {
+      await transaction.update(
+        'scene_session',
+        {
+          'ended_at': endedAt.millisecondsSinceEpoch,
+          'end_reason': reason.value,
+        },
+        where: 'id = ? AND ended_at IS NULL',
+        whereArgs: [id],
+      );
+      if (finalSnapshot != null) {
+        await transaction.insert(
+          'state_snapshot',
+          finalSnapshot.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      for (final segment in segments) {
+        await transaction.insert(
+          'study_segment',
+          segment.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
   }
 
   /// 切换场景：结束旧场景、保存最后快照、创建新场景。
@@ -91,6 +113,7 @@ class SceneSessionRepository {
     required SceneSession next,
     required SceneEndReason reason,
     StateSnapshot? finalSnapshot,
+    List<StudySegment> segments = const <StudySegment>[],
   }) async {
     final db = await _database.database;
 
@@ -115,7 +138,16 @@ class SceneSessionRepository {
         );
       }
 
-      // 3. 创建新场景。
+      // 3. 保存本次场景结算出的 20 分钟学习片段。
+      for (final segment in segments) {
+        await transaction.insert(
+          'study_segment',
+          segment.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+
+      // 4. 创建新场景。
       await transaction.insert(
         'scene_session',
         next.toMap(),

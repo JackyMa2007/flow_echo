@@ -1,18 +1,30 @@
+// ignore_for_file: prefer_initializing_formals
+
 import 'package:uuid/uuid.dart';
 
 import '../core/constants.dart';
 import '../data/repositories/scene_session_repository.dart';
+import '../data/repositories/state_repository.dart';
+import '../domain/engine/segmenter.dart';
 import '../domain/engine/state_evaluation.dart';
 import '../domain/models/scene_session.dart';
 import '../domain/models/state_snapshot.dart';
+import '../domain/models/study_segment.dart';
 
 /// 管理当前场景和场景切换。
 ///
 /// 页面不直接操作 scene_session 表，而是统一调用这个协调器。
 class SceneCoordinator {
-  SceneCoordinator(this._repository);
+  SceneCoordinator(
+    this._repository, {
+    StateRepository? stateRepository,
+    Segmenter segmenter = const Segmenter(),
+  }) : _stateRepository = stateRepository,
+       _segmenter = segmenter;
 
   final SceneSessionRepository _repository;
+  final StateRepository? _stateRepository;
+  final Segmenter _segmenter;
   final Uuid _uuid = const Uuid();
 
   SceneSession? _activeSession;
@@ -96,6 +108,11 @@ class SceneCoordinator {
       sceneSessionId: current.id,
       calculatedAt: now,
     );
+    final segments = await _buildSegments(
+      session: current,
+      endedAt: now,
+      reason: SceneEndReason.sceneSwitch,
+    );
 
     await _repository.switchScene(
       current: current,
@@ -103,6 +120,7 @@ class SceneCoordinator {
       next: nextSession,
       reason: SceneEndReason.sceneSwitch,
       finalSnapshot: finalSnapshot,
+      segments: segments,
     );
 
     // 数据库事务成功后才更新内存状态。
@@ -119,14 +137,49 @@ class SceneCoordinator {
     }
 
     final now = endedAt ?? DateTime.now();
+    final finalSnapshot = _buildFinalSnapshot(
+      sceneSessionId: current.id,
+      calculatedAt: now,
+    );
+    final segments = await _buildSegments(
+      session: current,
+      endedAt: now,
+      reason: SceneEndReason.manualStop,
+    );
     await _repository.completeSession(
       id: current.id,
       endedAt: now,
       reason: SceneEndReason.manualStop,
+      finalSnapshot: finalSnapshot,
+      segments: segments,
     );
 
     _activeSession = null;
     _latestEvaluation = null;
+  }
+
+  Future<List<StudySegment>> _buildSegments({
+    required SceneSession session,
+    required DateTime endedAt,
+    required SceneEndReason reason,
+  }) async {
+    final stateRepository = _stateRepository;
+    if (stateRepository == null) {
+      return const <StudySegment>[];
+    }
+
+    final snapshots = await stateRepository.snapshotsBetween(
+      session.startedAt,
+      endedAt,
+    );
+    final closedSession = session.copyWith(
+      endedAt: endedAt,
+      endReason: reason.value,
+    );
+    return _segmenter.buildSegments(
+      session: closedSession,
+      snapshots: snapshots,
+    );
   }
 
   StateSnapshot? _buildFinalSnapshot({

@@ -1,0 +1,66 @@
+[
+  {
+    "id": "stand_stretch_1m",
+    "name": "起身拉伸",
+    "scene": ["study", "classSession"],
+    "expectedMinutes": "1-3",
+    "baseRecoveryScore": 35,
+    "channel": "body"
+  },
+  {
+    "id": "close_eyes_2m",
+    "name": "闭眼休息",
+    "scene": ["study", "classSession", "rest"],
+    "expectedMinutes": "2-3",
+    "baseRecoveryScore": 30,
+    "channel": "visual"
+  },
+  {
+    "id": "drink_water_1m",
+    "name": "喝水并离开桌面",
+    "scene": ["study", "classSession"],
+    "expectedMinutes": "1-2",
+    "baseRecoveryScore": 25,
+    "channel": "body"
+  },
+  {
+    "id": "breathing_2m",
+    "name": "慢呼吸两分钟",
+    "scene": ["study", "classSession", "rest"],
+    "expectedMinutes": "2",
+    "baseRecoveryScore": 28,
+    "channel": "breath"
+  },
+  {
+    "id": "short_walk_3m",
+    "name": "短距离走动",
+    "scene": ["study", "classSession"],
+    "expectedMinutes": "2-3",
+    "baseRecoveryScore": 40,
+    "channel": "body"
+  },
+  {
+    "id": "tidy_desk_2m",
+    "name": "整理桌面",
+    "scene": ["study", "classSession"],
+    "expectedMinutes": "2",
+    "baseRecoveryScore": 20,
+    "channel": "focus"
+  },
+  {
+    "id": "look_outside_2m",
+    "name": "看向远处",
+    "scene": ["study", "classSession"],
+    "expectedMinutes": "1-2",
+    "baseRecoveryScore": 18,
+    "channel": "visual"
+  },
+  {
+    "id": "quiet_audio_3m",
+    "name": "听一段安静音频",
+    "scene": ["study", "rest"],
+    "expectedMinutes": "2-3",
+    "baseRecoveryScore": 22,
+    "channel": "auditory"
+  }
+]
