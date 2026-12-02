@@ -1,3 +1,5 @@
+// ignore_for_file: prefer_initializing_formals
+
 import '../domain/engine/state_evaluation.dart';
 import '../domain/models/recovery_activity.dart';
 import '../domain/recommendation/cloud_polisher.dart';
