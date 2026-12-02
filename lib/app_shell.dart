@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -14,6 +15,12 @@ class AppShell extends StatelessWidget {
       appBar: AppBar(
         title: const Text('心流回响'),
         actions: [
+          if (kDebugMode)
+            IconButton(
+              tooltip: '通知触发日志（测试构建）',
+              onPressed: () => context.push('/debug/notifications'),
+              icon: const Icon(Icons.receipt_long_outlined),
+            ),
           IconButton(
             tooltip: '设置',
             onPressed: () => context.push('/settings'),
