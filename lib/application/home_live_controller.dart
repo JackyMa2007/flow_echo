@@ -16,10 +16,15 @@ import '../domain/engine/state_engine.dart';
 import '../domain/engine/state_evaluation.dart';
 import '../domain/models/baseline_state.dart';
 import '../domain/models/correction.dart';
+import '../domain/models/notification_decision.dart';
 import '../domain/models/scene_session.dart';
 import '../domain/models/sensor_window.dart';
 import '../domain/models/state_snapshot.dart';
+import '../domain/recommendation/copy_template.dart';
 import '../domain/recommendation/task_matcher.dart';
+import '../domain/scheduler/budget_manager.dart';
+import '../domain/scheduler/notification_scheduler.dart';
+import '../services/copy_service.dart';
 import '../simulation/sensor_simulator.dart';
 import 'scene_coordinator.dart';
 
@@ -55,12 +60,19 @@ class HomeLiveController extends ChangeNotifier {
     StateRepository? stateRepository,
     CorrectionRepository? correctionRepository,
     TaskRepository? taskRepository,
+    BudgetManager? budgetManager,
+    NotificationScheduler? notificationScheduler,
+    CopyService? copyService,
     TaskMatcher taskMatcher = const TaskMatcher(),
     this.tickInterval = SensorSimulator.sampleInterval,
+    this.notificationRefreshInterval = const Duration(minutes: 1),
     this.initialSampleCount = minimumFeatureSamples,
   }) : _stateRepository = stateRepository,
        _correctionRepository = correctionRepository,
        _taskRepository = taskRepository,
+       _budgetManager = budgetManager,
+       _notificationScheduler = notificationScheduler,
+       _copyService = copyService,
        _taskMatcher = taskMatcher;
 
   final SensorSimulator _simulator;
@@ -71,8 +83,12 @@ class HomeLiveController extends ChangeNotifier {
   final StateRepository? _stateRepository;
   final CorrectionRepository? _correctionRepository;
   final TaskRepository? _taskRepository;
+  final BudgetManager? _budgetManager;
+  final NotificationScheduler? _notificationScheduler;
+  final CopyService? _copyService;
   final TaskMatcher _taskMatcher;
   final Duration tickInterval;
+  final Duration notificationRefreshInterval;
   final int initialSampleCount;
   final Uuid _uuid = const Uuid();
 
@@ -89,6 +105,13 @@ class HomeLiveController extends ChangeNotifier {
   CalibrationSummary? _calibration;
   // 4.2.5：首页用于显示撤销入口的最近一次纠正。
   Correction? _latestCorrection;
+  // 4.4：首页同时展示本地/云端文案、最近调度决策和剩余预算。
+  StateCopy? _copy;
+  NotificationDecision? _lastNotification;
+  int _budgetRemaining = defaultDailyInterruptBudget;
+  DateTime? _lastNotificationAt;
+  Quadrant? _lastNaturalBreakQuadrant;
+  bool _schedulingNotification = false;
 
   HomeLiveState? get state => _state;
   bool get isLoading => _initializing && _state == null;
@@ -99,6 +122,9 @@ class HomeLiveController extends ChangeNotifier {
   TaskRecommendation? get recommendation => _recommendation;
   CalibrationSummary? get calibration => _calibration;
   Correction? get latestCorrection => _latestCorrection;
+  StateCopy? get copy => _copy;
+  NotificationDecision? get lastNotification => _lastNotification;
+  int get budgetRemaining => _budgetRemaining;
 
   Future<void> start() async {
     if (_state != null || _initializing) {
@@ -118,6 +144,11 @@ class HomeLiveController extends ChangeNotifier {
       _seedWindows(session.startedAt);
       _emitState(baseline, session);
       await _refreshInsights();
+      await _handleStateTransition(
+        previous: Quadrant.fuzzy,
+        current: _state!.evaluation.quadrant,
+        forceDecision: true,
+      );
       _timer ??= Timer.periodic(tickInterval, (_) => _tick());
     } catch (error) {
       _error = '模拟数据初始化失败：$error';
@@ -143,6 +174,11 @@ class HomeLiveController extends ChangeNotifier {
       _seedWindows(nextSession.startedAt);
       _emitState(current.baseline, nextSession);
       await _refreshInsights();
+      await _handleStateTransition(
+        previous: current.evaluation.quadrant,
+        current: _state!.evaluation.quadrant,
+        forceDecision: true,
+      );
       _error = null;
     } catch (error) {
       _error = '场景切换失败：$error';
@@ -173,8 +209,18 @@ class HomeLiveController extends ChangeNotifier {
       _windows.removeAt(0);
     }
 
+    final previousQuadrant = current.evaluation.quadrant;
     _emitState(current.baseline, current.session);
     unawaited(_refreshInsights());
+    final nextQuadrant = _state?.evaluation.quadrant;
+    if (nextQuadrant != null) {
+      unawaited(
+        _handleStateTransition(
+          previous: previousQuadrant,
+          current: nextQuadrant,
+        ),
+      );
+    }
   }
 
   void _emitState(
@@ -359,6 +405,52 @@ class HomeLiveController extends ChangeNotifier {
     }
   }
 
+  /// 用户点击“不对”、拖动坐标或打开建议卡时记录 L3。
+  /// L3 是正常交互，不消耗每日主动打扰预算。
+  Future<void> recordUserInteraction() async {
+    final scheduler = _notificationScheduler;
+    final current = _state;
+    if (scheduler == null || current == null) {
+      return;
+    }
+    final decision = await scheduler.decide(
+      state: current.evaluation,
+      continuousDuration: Duration(
+        minutes: current.evidence.continuousMinutes.round(),
+      ),
+      scene: current.session.scene,
+      informationType: '用户主动查看状态',
+      snapshotId: current.snapshot.id,
+      userInitiated: true,
+    );
+    _lastNotification = decision;
+    notifyListeners();
+  }
+
+  /// 关闭 L2 轻询问只影响页面展示，不删除用于周回顾的调度记录。
+  void dismissNotification() {
+    _lastNotification = null;
+    notifyListeners();
+  }
+
+  /// 设置页修改预算或调度开关后，无需重启即可刷新首页文案和剩余次数。
+  Future<void> refreshSettings() async {
+    final budgetManager = _budgetManager;
+    if (budgetManager == null) {
+      return;
+    }
+    _budgetRemaining = await budgetManager.remainingToday();
+    final current = _state;
+    if (current != null) {
+      _copy = _copyService?.buildLocal(
+        state: current.evaluation,
+        budgetRemaining: _budgetRemaining,
+        task: _recommendation,
+      );
+    }
+    notifyListeners();
+  }
+
   Future<void> _persistSnapshot(StateSnapshot snapshot) async {
     try {
       // 轻量测试可以不注入数据库；正式应用由 Provider 注入。
@@ -394,18 +486,112 @@ class HomeLiveController extends ChangeNotifier {
           DateTime.now().subtract(const Duration(days: 7)),
         );
       }
+      var budgetRemaining = _budgetRemaining;
+      if (_budgetManager != null) {
+        budgetRemaining = await _budgetManager.remainingToday();
+      }
       // 异步查询期间如果状态已经切换，丢弃旧结果，避免旧推荐覆盖新场景。
       if (_state?.snapshot.id != current.snapshot.id) {
         return;
       }
       _recommendation = recommendation;
       _calibration = calibration;
+      _budgetRemaining = budgetRemaining;
+      _copy = _copyService?.buildLocal(
+        state: current.evaluation,
+        budgetRemaining: budgetRemaining,
+        task: recommendation,
+      );
       notifyListeners();
+
+      // 先显示本地文本，再在后台尝试云端润色；云端失败不会影响页面。
+      final local = _copy;
+      final copyService = _copyService;
+      if (local != null && copyService != null) {
+        final polished = await copyService.polishOrLocal(
+          local: local,
+          state: current.evaluation,
+        );
+        if (_state?.snapshot.id == current.snapshot.id) {
+          _copy = polished;
+          notifyListeners();
+        }
+      }
     } catch (error) {
       if (stateRepository != null) {
         _error = '推荐数据刷新失败：$error';
         notifyListeners();
       }
+    }
+  }
+
+  /// 4.4.4～4.4.5：象限跳变、场景切换和重新打开应用都属于自然间隙。
+  /// 先投递价值最高的排队提醒，再按新状态决定是否产生下一条提醒。
+  Future<void> _handleStateTransition({
+    required Quadrant previous,
+    required Quadrant current,
+    bool forceDecision = false,
+  }) async {
+    final scheduler = _notificationScheduler;
+    final homeState = _state;
+    if (scheduler == null || homeState == null || _schedulingNotification) {
+      return;
+    }
+
+    _schedulingNotification = true;
+    try {
+      final quadrantChanged = _lastNaturalBreakQuadrant != current;
+      if (quadrantChanged || previous != current || forceDecision) {
+        final delivered = await scheduler.onNaturalBreak(
+          previous: previous,
+          current: current,
+        );
+        if (delivered != null) {
+          _lastNotification = delivered;
+          _budgetRemaining = delivered.budgetRemaining;
+          notifyListeners();
+        }
+      }
+      _lastNaturalBreakQuadrant = current;
+
+      final now = DateTime.now();
+      final intervalElapsed =
+          _lastNotificationAt == null ||
+          now.difference(_lastNotificationAt!) >= notificationRefreshInterval;
+      if (!forceDecision && !quadrantChanged && !intervalElapsed) {
+        return;
+      }
+
+      final decision = await scheduler.decide(
+        state: homeState.evaluation,
+        continuousDuration: Duration(
+          minutes: homeState.evidence.continuousMinutes.round(),
+        ),
+        scene: homeState.session.scene,
+        informationType: _recommendation == null ? '状态恢复建议' : '下一步任务建议',
+        snapshotId: homeState.snapshot.id,
+        urgency: switch (current) {
+          Quadrant.idle || Quadrant.struggle => 0.75,
+          Quadrant.challenge => 0.65,
+          Quadrant.flow || Quadrant.fuzzy => 0.40,
+        },
+        relevance: homeState.session.scene.participatesInTraining ? 0.90 : 0.45,
+      );
+      _lastNotificationAt = now;
+      _lastNotification = decision;
+      _budgetRemaining = decision.budgetRemaining;
+      // 预算消耗后重建本地文案，让顺流卡上的剩余次数立即变化。
+      _copy = _copyService?.buildLocal(
+        state: homeState.evaluation,
+        budgetRemaining: _budgetRemaining,
+        task: _recommendation,
+      );
+      notifyListeners();
+    } catch (error) {
+      _error = '提醒调度失败：$error';
+      notifyListeners();
+    } finally {
+      _schedulingNotification = false;
     }
   }
 
