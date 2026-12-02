@@ -7,7 +7,9 @@ import 'package:go_router/go_router.dart';
 import '../../application/home_live_controller.dart';
 import '../../core/constants.dart';
 import '../../domain/models/correction.dart';
+import '../../domain/models/notification_decision.dart';
 import '../../domain/models/recovery_activity.dart';
+import '../../domain/recommendation/copy_template.dart';
 import '../../domain/recommendation/task_matcher.dart';
 import '../../providers/app_providers.dart';
 import '../correction/correction_sheet.dart';
@@ -36,6 +38,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     double newInvestment,
     double newDepletion,
   ) async {
+    // 打开纠错面板属于用户主动交互，按 L3 记录且不消耗主动打扰预算。
+    unawaited(ref.read(homeLiveControllerProvider).recordUserInteraction());
     // 4.2.3：拖动松手后先打开原因面板，不直接修改数据库。
     final result = await showModalBottomSheet<CorrectionSheetResult>(
       context: context,
@@ -169,6 +173,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             _StateOverview(
               // 状态卡中的“不对”和地图拖动进入同一套纠错流程。
               state: state,
+              copy: controller.copy,
               onWrong: controller.isCorrectionBusy
                   ? null
                   : () => _openCorrection(
@@ -190,6 +195,15 @@ class _HomePageState extends ConsumerState<HomePage> {
               onUndo: controller.latestCorrection == null
                   ? null
                   : () => _undo(controller, controller.latestCorrection!.id),
+            ),
+            const SizedBox(height: 20),
+            _SchedulerCard(
+              // 4.4.3～4.4.5：只展示用户可见的轻询问、队列和预算，
+              // L0 的内部原因只在测试构建的通知日志页查看。
+              decision: controller.lastNotification,
+              message: controller.copy?.body,
+              budgetRemaining: controller.budgetRemaining,
+              onDismiss: controller.dismissNotification,
             ),
             const SizedBox(height: 20),
             _RecommendationCard(
@@ -249,16 +263,20 @@ class _LoadingOrError extends StatelessWidget {
 
 class _StateOverview extends StatelessWidget {
   // 4.2.3：展示当前状态，并允许用户通过“不对”进入纠错。
-  const _StateOverview({required this.state, required this.onWrong});
+  const _StateOverview({
+    required this.state,
+    required this.copy,
+    required this.onWrong,
+  });
 
   final HomeLiveState state;
+  final StateCopy? copy;
   final VoidCallback? onWrong;
 
   @override
   Widget build(BuildContext context) {
     final evaluation = state.evaluation;
     final color = _quadrantColor(evaluation.quadrant);
-    final reason = evaluation.ambiguityText;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -293,9 +311,16 @@ class _StateOverview extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            reason ?? _quadrantDescription(evaluation.quadrant),
+            copy?.body ?? _quadrantDescription(evaluation.quadrant),
             style: Theme.of(context).textTheme.bodyMedium,
           ),
+          if (copy != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              copy!.source == CopySource.cloud ? '文案已通过一致性校验' : '本地模板文案',
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             children: [
@@ -315,6 +340,92 @@ class _StateOverview extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SchedulerCard extends StatelessWidget {
+  const _SchedulerCard({
+    required this.decision,
+    required this.message,
+    required this.budgetRemaining,
+    required this.onDismiss,
+  });
+
+  final NotificationDecision? decision;
+  final String? message;
+  final int budgetRemaining;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = decision;
+    final showPrompt = item?.level == NotificationLevel.l2 && !item!.queued;
+    final showQueued = item?.level == NotificationLevel.l2 && item!.queued;
+    final showHaptic = item?.level == NotificationLevel.l1;
+    final showInteraction = item?.level == NotificationLevel.l3;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('提醒节奏', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.notifications_none, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('今日主动打扰剩余 $budgetRemaining 次')),
+                ],
+              ),
+              if (showPrompt) ...[
+                const SizedBox(height: 10),
+                Text(
+                  message ?? item.reason,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: onDismiss,
+                    child: const Text('知道了'),
+                  ),
+                ),
+              ] else if (showQueued) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '当前没有剩余预算，这条提醒会在象限变化或切换场景时再投递。',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ] else if (showHaptic) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '已记录一次极轻触觉模拟事件，不消耗主动打扰预算。',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ] else if (showInteraction) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '本次为用户主动交互，不消耗主动打扰预算。',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
