@@ -117,6 +117,7 @@ const List<String> v1Statements = [
     budget_remaining INTEGER NOT NULL,
     queued INTEGER NOT NULL,
     reason TEXT NOT NULL,
+    state_code TEXT,
     delivered_at INTEGER
   )
   ''',
@@ -167,6 +168,19 @@ Future<void> migrate(Database db, int oldVersion, int newVersion) async {
     if (!hasWeight) {
       await db.execute(
         'ALTER TABLE correction ADD COLUMN before_segment_weight REAL',
+      );
+    }
+  }
+  if (oldVersion < 3) {
+    final columns = await db.rawQuery(
+      'PRAGMA table_info(notification_decision)',
+    );
+    final hasStateCode = columns.any(
+      (column) => column['name'] == 'state_code',
+    );
+    if (!hasStateCode) {
+      await db.execute(
+        'ALTER TABLE notification_decision ADD COLUMN state_code TEXT',
       );
     }
   }
