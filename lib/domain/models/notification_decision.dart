@@ -13,6 +13,7 @@ class NotificationDecision {
     required this.budgetRemaining,
     required this.queued,
     required this.reason,
+    this.stateCode,
     this.deliveredAt,
   });
 
@@ -43,6 +44,9 @@ class NotificationDecision {
   /// 触发提醒的原因文本
   final String reason;
 
+  /// 决策时的心流状态代码，供测试版通知日志页显示。
+  final String? stateCode;
+
   /// 提醒实际推送成功时间；为空代表还没推送
   final DateTime? deliveredAt;
 
@@ -58,6 +62,7 @@ class NotificationDecision {
       'budget_remaining': budgetRemaining,
       'queued': queued ? 1 : 0,
       'reason': reason,
+      'state_code': stateCode,
       'delivered_at': deliveredAt?.millisecondsSinceEpoch,
     };
   }
@@ -75,6 +80,7 @@ class NotificationDecision {
       budgetRemaining: map['budget_remaining']! as int,
       queued: (map['queued']! as int) == 1,
       reason: map['reason']! as String,
+      stateCode: map['state_code'] as String?,
       deliveredAt: deliveredAt == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(deliveredAt),
