@@ -29,6 +29,22 @@ const double wrongSceneSegmentMultiplier = 0.5;
 const double inaccurateDataSegmentMultiplier = 0.6;
 const Duration temporaryBaselineValidity = Duration(days: 7);
 
+// 4.4 打扰机会成本公式权重。所有阈值集中在这里，页面不重复判断。
+const double interruptInvestmentWeight = 0.40;
+const double interruptContinuityWeight = 0.20;
+const double interruptRecoveryWeight = 0.25;
+const double interruptSceneWeight = 0.15;
+const double interruptUrgencyWeight = 0.55;
+const double interruptRelevanceWeight = 0.25;
+const double interruptPermissionWeight = 0.20;
+const double interruptRecoveryMedianMinutes = 30;
+const double flowLightTouchMinutes = 90;
+const double challengeLongMinutes = 50;
+
+// 4.4 周回顾固定统计最近 7 天，并输出三条结论和一条微尝试。
+const int weeklyReviewDays = 7;
+const int weeklyConclusionCount = 3;
+
 // 以下数字是特征公式的可调参数，统一放在这里，避免散落在算法文件中。
 const double minimumHeartRateStd = 1.0;
 const double minimumHrvForDivision = 1.0;
