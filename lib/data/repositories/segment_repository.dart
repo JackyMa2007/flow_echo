@@ -67,6 +67,18 @@ class SegmentRepository {
     return StudySegment.fromMap(rows.first);
   }
 
+  /// 周回顾需要读取指定时间范围内的全部片段，不只读取可训练样本。
+  Future<List<StudySegment>> segmentsBetween(DateTime from, DateTime to) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'study_segment',
+      where: 'started_at >= ? AND started_at <= ?',
+      whereArgs: [from.millisecondsSinceEpoch, to.millisecondsSinceEpoch],
+      orderBy: 'started_at ASC',
+    );
+    return rows.map(StudySegment.fromMap).toList(growable: false);
+  }
+
   /// 统计训练样本总量、时间跨度等指标
   Future<SegmentStats> trainingStats() async {
     final segments = await trainingSegments();
