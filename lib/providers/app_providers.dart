@@ -12,6 +12,7 @@ import '../data/repositories/scene_session_repository.dart';
 import '../data/repositories/segment_repository.dart';
 import '../data/repositories/state_repository.dart';
 import '../data/repositories/task_repository.dart';
+import '../data/repositories/weekly_review_repository.dart';
 import '../domain/engine/feature_extractor.dart';
 import '../domain/engine/segmenter.dart';
 import '../domain/engine/state_engine.dart';
@@ -21,7 +22,13 @@ import '../domain/fingerprint/fingerprint_inference.dart';
 import '../domain/fingerprint/fingerprint_statement.dart';
 import '../domain/models/baseline_state.dart';
 import '../domain/models/recovery_activity.dart';
+import '../domain/models/notification_decision.dart';
+import '../domain/models/weekly_review.dart';
+import '../domain/recommendation/cloud_polisher.dart';
 import '../domain/recommendation/recovery_engine.dart';
+import '../domain/scheduler/budget_manager.dart';
+import '../domain/scheduler/notification_scheduler.dart';
+import '../services/copy_service.dart';
 import '../services/recovery_activity_loader.dart';
 import '../simulation/sensor_simulator.dart';
 import '../simulation/simulation_scenario.dart';
@@ -54,6 +61,34 @@ final taskRepositoryProvider = Provider<TaskRepository>((ref) {
 
 final notificationRepositoryProvider = Provider<NotificationRepository>((ref) {
   return NotificationRepository(ref.watch(databaseProvider));
+});
+
+final budgetManagerProvider = Provider<BudgetManager>((ref) {
+  return BudgetManager(ref.watch(databaseProvider));
+});
+
+final interruptSettingsProvider = FutureProvider<InterruptSettingsSnapshot>((
+  ref,
+) {
+  return ref.watch(budgetManagerProvider).loadSettings();
+});
+
+/// 4.4：调度器与首页共用同一个预算和日志仓库。
+final notificationSchedulerProvider = Provider<NotificationScheduler>((ref) {
+  return NotificationScheduler(
+    budgetManager: ref.watch(budgetManagerProvider),
+    repository: ref.watch(notificationRepositoryProvider),
+  );
+});
+
+final cloudPolisherProvider = Provider<CloudPolisher>((ref) {
+  final polisher = CloudPolisher();
+  ref.onDispose(polisher.dispose);
+  return polisher;
+});
+
+final copyServiceProvider = Provider<CopyService>((ref) {
+  return CopyService(polisher: ref.watch(cloudPolisherProvider));
 });
 
 final correctionRepositoryProvider = Provider<CorrectionRepository>((ref) {
@@ -164,6 +199,33 @@ final recoveryEngineProvider = Provider<RecoveryEngine>((ref) {
   return const RecoveryEngine();
 });
 
+final weeklyReviewRepositoryProvider = Provider<WeeklyReviewRepository>((ref) {
+  return WeeklyReviewRepository(ref.watch(databaseProvider));
+});
+
+/// 4.4.9～4.4.10：页面每次读取都会按当前时间重新聚合最近 7 天。
+final weeklyReviewProvider = FutureProvider<WeeklyReviewData>((ref) async {
+  final activities = await ref.watch(recoveryActivitiesProvider.future);
+  return ref
+      .watch(weeklyReviewRepositoryProvider)
+      .buildWeeklyReview(
+        DateTime.now(),
+        recoveryActivityNames: {
+          for (final activity in activities) activity.id: activity.name,
+        },
+      );
+});
+
+/// 测试构建中的通知日志页使用最近 7 天记录。
+final notificationLogProvider = FutureProvider<List<NotificationDecision>>((
+  ref,
+) {
+  final now = DateTime.now();
+  return ref
+      .watch(notificationRepositoryProvider)
+      .decisionsBetween(now.subtract(const Duration(days: 7)), now);
+});
+
 /// 当前场景的微恢复活动推荐，相同场景会缓存加载结果。
 final recoveryRecommendationProvider =
     FutureProvider.family<RecoveryRecommendation?, SceneType>((
@@ -190,6 +252,9 @@ final homeLiveControllerProvider = Provider<HomeLiveController>((ref) {
     stateRepository: ref.watch(stateRepositoryProvider),
     correctionRepository: ref.watch(correctionRepositoryProvider),
     taskRepository: ref.watch(taskRepositoryProvider),
+    budgetManager: ref.watch(budgetManagerProvider),
+    notificationScheduler: ref.watch(notificationSchedulerProvider),
+    copyService: ref.watch(copyServiceProvider),
     initialSampleCount: confidenceSampleTarget,
   );
   ref.onDispose(controller.dispose);
