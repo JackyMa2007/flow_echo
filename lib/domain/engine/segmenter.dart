@@ -51,7 +51,11 @@ class Segmenter {
         scene: session.scene,
         sampleWeight: 1,
         label: _labelFor(segmentSnapshots),
-        features: _featuresFor(session: session, startedAt: startedAt),
+        features: _featuresFor(
+          session: session,
+          startedAt: startedAt,
+          snapshots: segmentSnapshots,
+        ),
         includedInTraining: session.scene.participatesInTraining,
       );
     });
@@ -95,9 +99,20 @@ class Segmenter {
   Map<String, Object?> _featuresFor({
     required SceneSession session,
     required DateTime startedAt,
+    required List<StateSnapshot> snapshots,
   }) {
     final hour = startedAt.hour.toDouble();
     final angle = 2 * math.pi * hour / 24;
+    final quadrantCounts = <Quadrant, int>{
+      for (final quadrant in Quadrant.values) quadrant: 0,
+    };
+    for (final snapshot in snapshots) {
+      quadrantCounts[snapshot.quadrant] =
+          (quadrantCounts[snapshot.quadrant] ?? 0) + 1;
+    }
+    final dominant = quadrantCounts.entries.reduce(
+      (best, item) => item.value > best.value ? item : best,
+    );
 
     return {
       'startHour': hour,
@@ -112,6 +127,13 @@ class Segmenter {
       'alone': false,
       'lowFrequencyNoise': false,
       'taskType': 'unknown',
+      // 指纹特征不使用额外字段；周回顾读取这些字段统计各象限片段数。
+      'dominantQuadrant': dominant.value == 0
+          ? Quadrant.fuzzy.name
+          : dominant.key.name,
+      'quadrantSnapshotCounts': {
+        for (final entry in quadrantCounts.entries) entry.key.name: entry.value,
+      },
     };
   }
 }
