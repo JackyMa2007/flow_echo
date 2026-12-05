@@ -9,8 +9,8 @@ class AppDatabase {
   AppDatabase({DatabaseFactory? factory, this.pathOverride})
     : _factory = factory ?? databaseFactory;
 
-  ///数据库版本号，Beta V0.1初始版本1
-  static const int version = 3;
+  ///数据库版本号，Beta V0.1当前版本4
+  static const int version = 4;
 
   ///数据库文件名
   static const String fileName = 'flow_echo.db';

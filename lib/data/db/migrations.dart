@@ -33,7 +33,8 @@ const List<String> v1Statements = [
     scene TEXT NOT NULL,
     started_at INTEGER NOT NULL,
     ended_at INTEGER,
-    end_reason TEXT
+    end_reason TEXT,
+    data_source TEXT NOT NULL DEFAULT 'simulated'
   )
   ''',
   '''
@@ -50,7 +51,8 @@ const List<String> v1Statements = [
     template_text TEXT NOT NULL,
     display_text TEXT NOT NULL,
     corrected INTEGER NOT NULL DEFAULT 0,
-    model_version TEXT
+    model_version TEXT,
+    data_source TEXT NOT NULL DEFAULT 'simulated'
   )
   ''',
   '''
@@ -63,7 +65,8 @@ const List<String> v1Statements = [
     sample_weight REAL NOT NULL DEFAULT 1.0,
     label TEXT,
     feature_json TEXT NOT NULL,
-    included_in_training INTEGER NOT NULL DEFAULT 1
+    included_in_training INTEGER NOT NULL DEFAULT 1,
+    data_source TEXT NOT NULL DEFAULT 'simulated'
   )
   ''',
   '''
@@ -82,7 +85,8 @@ const List<String> v1Statements = [
     affected_segment_id TEXT,
     before_segment_weight REAL,
     created_at INTEGER NOT NULL,
-    undone_at INTEGER
+    undone_at INTEGER,
+    data_source TEXT NOT NULL DEFAULT 'simulated'
   )
   ''',
   '''
@@ -118,7 +122,8 @@ const List<String> v1Statements = [
     queued INTEGER NOT NULL,
     reason TEXT NOT NULL,
     state_code TEXT,
-    delivered_at INTEGER
+    delivered_at INTEGER,
+    data_source TEXT NOT NULL DEFAULT 'simulated'
   )
   ''',
   '''
@@ -129,7 +134,8 @@ const List<String> v1Statements = [
     completed_at INTEGER,
     before_score REAL,
     after_score REAL,
-    succeeded INTEGER
+    succeeded INTEGER,
+    data_source TEXT NOT NULL DEFAULT 'simulated'
   )
   ''',
   '''
@@ -182,6 +188,27 @@ Future<void> migrate(Database db, int oldVersion, int newVersion) async {
       await db.execute(
         'ALTER TABLE notification_decision ADD COLUMN state_code TEXT',
       );
+    }
+  }
+  if (oldVersion < 4) {
+    final tables = [
+      'scene_session',
+      'state_snapshot',
+      'study_segment',
+      'correction',
+      'notification_decision',
+      'recovery_attempt',
+    ];
+    for (final table in tables) {
+      final columns = await db.rawQuery('PRAGMA table_info($table)');
+      final hasDataSource = columns.any(
+        (column) => column['name'] == 'data_source',
+      );
+      if (!hasDataSource) {
+        await db.execute(
+          "ALTER TABLE $table ADD COLUMN data_source TEXT NOT NULL DEFAULT 'simulated'",
+        );
+      }
     }
   }
 }

@@ -54,9 +54,8 @@ class CopyService {
 
   void dispose() => _polisher.dispose();
 
-  /// 设置页只需要展示“是否启用”，不暴露接口地址和任何密钥。
-  String get cloudStatusText =>
-      cloudEnabled ? '云端润色已配置，失败时自动使用本地模板' : '云端润色未启用，当前完全使用本地模板';
+  /// Beta 构建不自动调用云端；接口地址和密钥也不会展示给用户。
+  String get cloudStatusText => 'Beta 构建不自动发起云端请求，所有状态文案均由本地模板生成。';
 }
 
 // 总结：这个服务先同步生成可靠的本地文案，再按需尝试云端润色；

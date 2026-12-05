@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/app_providers.dart';
+import '../debug/demo_data_page.dart';
+import 'data_export_page.dart';
 
 /// 4.4.2～4.4.5：预算、重置时间和调度总开关。
 ///
@@ -32,6 +35,7 @@ class SettingsPage extends ConsumerWidget {
                     decoration: const InputDecoration(
                       labelText: '每日主动打扰预算',
                       helperText: '只有 L2 轻询问消耗预算，次日 00:00 重置',
+                      helperMaxLines: 2,
                     ),
                     items: [
                       for (var count = 0; count <= 5; count++)
@@ -91,16 +95,52 @@ class SettingsPage extends ConsumerWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    copyService.cloudEnabled
-                        ? Icons.cloud_done_outlined
-                        : Icons.cloud_off_outlined,
-                  ),
+                  const Icon(Icons.cloud_off_outlined),
                   const SizedBox(width: 10),
                   Expanded(child: Text(copyService.cloudStatusText)),
                 ],
               ),
             ),
+            const SizedBox(height: 18),
+            Text('隐私与数据', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 10),
+            _SettingsCard(
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.table_view_outlined),
+                title: const Text('导出本地数据'),
+                subtitle: const Text('由你主动导出五类 CSV，不会自动上传'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DataExportPage(),
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (kDebugMode) ...[
+              const SizedBox(height: 18),
+              Text('测试工具', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 10),
+              _SettingsCard(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.science_outlined),
+                  title: const Text('演示剧本与数据'),
+                  subtitle: const Text('切换五种状态并生成 28 天演示记录'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const DemoDataPage(),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -135,4 +175,4 @@ class _SettingsCard extends StatelessWidget {
   }
 }
 
-// 总结：设置页只读写调度配置；预算变化立即同步首页，云端接口地址不展示给用户。
+// 总结：设置页管理调度配置并提供用户主动触发的本地数据导出入口。

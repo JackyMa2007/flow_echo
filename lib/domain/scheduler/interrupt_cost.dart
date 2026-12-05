@@ -63,3 +63,7 @@ class InterruptCostEngine {
 
   double _clamp(double value) => value.clamp(0.0, 1.0).toDouble();
 }
+
+
+///代码完成了 “是否值得打扰”的单次代价-价值评估，
+///是调度系统里决定 L0/L1/L2 触发与否的核心决策组件之一。

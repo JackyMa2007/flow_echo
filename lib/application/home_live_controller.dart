@@ -503,20 +503,6 @@ class HomeLiveController extends ChangeNotifier {
         task: recommendation,
       );
       notifyListeners();
-
-      // 先显示本地文本，再在后台尝试云端润色；云端失败不会影响页面。
-      final local = _copy;
-      final copyService = _copyService;
-      if (local != null && copyService != null) {
-        final polished = await copyService.polishOrLocal(
-          local: local,
-          state: current.evaluation,
-        );
-        if (_state?.snapshot.id == current.snapshot.id) {
-          _copy = polished;
-          notifyListeners();
-        }
-      }
     } catch (error) {
       if (stateRepository != null) {
         _error = '推荐数据刷新失败：$error';

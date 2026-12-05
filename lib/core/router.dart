@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../app_shell.dart';
 import '../features/fingerprint/fingerprint_page.dart';
 import '../features/debug/notification_log_page.dart';
+import '../features/debug/demo_data_page.dart';
 import '../features/history/history_page.dart';
 import '../features/home/home_page.dart';
 import '../features/review/weekly_review_page.dart';
@@ -56,6 +57,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SettingsPage(),
       ),
       GoRoute(path: '/tasks', builder: (context, state) => const TaskPage()),
+      if (kDebugMode)
+        GoRoute(
+          path: '/debug/demo',
+          builder: (context, state) => const DemoDataPage(),
+        ),
       if (kDebugMode)
         GoRoute(
           path: '/debug/notifications',

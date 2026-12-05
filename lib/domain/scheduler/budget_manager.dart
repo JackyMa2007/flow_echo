@@ -143,3 +143,8 @@ class BudgetManager {
 
   String _usedKey(DateTime now) => 'interrupt_budget_used_${localDayKey(now)}';
 }
+
+
+///代码完成了 主动打扰预算的配置、查询、消耗、每日统计、调度开关控制和设置页快照组装，
+///是调度系统中控制“每天最多主动打扰几次”的核心服务。
+

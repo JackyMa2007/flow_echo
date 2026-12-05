@@ -29,6 +29,8 @@ import '../domain/recommendation/recovery_engine.dart';
 import '../domain/scheduler/budget_manager.dart';
 import '../domain/scheduler/notification_scheduler.dart';
 import '../services/copy_service.dart';
+import '../services/csv_export_service.dart';
+import '../services/demo_data_seeder.dart';
 import '../services/recovery_activity_loader.dart';
 import '../simulation/sensor_simulator.dart';
 import '../simulation/simulation_scenario.dart';
@@ -42,6 +44,20 @@ final SimulationScenario _demoScenario = SimulationScenario.values.firstWhere(
   (scenario) => scenario.name == _demoScenarioName,
   orElse: () => SimulationScenario.flow,
 );
+
+class SimulationScenarioController extends Notifier<SimulationScenario> {
+  @override
+  SimulationScenario build() => _demoScenario;
+
+  void select(SimulationScenario scenario) {
+    state = scenario;
+  }
+}
+
+final simulationScenarioProvider =
+    NotifierProvider<SimulationScenarioController, SimulationScenario>(
+      SimulationScenarioController.new,
+    );
 
 final databaseProvider = Provider<AppDatabase>((ref) {
   throw StateError('databaseProvider must be overridden during startup.');
@@ -89,6 +105,15 @@ final cloudPolisherProvider = Provider<CloudPolisher>((ref) {
 
 final copyServiceProvider = Provider<CopyService>((ref) {
   return CopyService(polisher: ref.watch(cloudPolisherProvider));
+});
+
+/// 第五周：CSV 服务在用户点击导出后才读取数据库。
+final csvExportServiceProvider = Provider<CsvExportService>((ref) {
+  return CsvExportService(ref.watch(databaseProvider));
+});
+
+final demoDataSeederProvider = Provider<DemoDataSeeder>((ref) {
+  return DemoDataSeeder(ref.watch(databaseProvider));
 });
 
 final correctionRepositoryProvider = Provider<CorrectionRepository>((ref) {
@@ -281,5 +306,5 @@ final stateEngineProvider = Provider<StateEngine>((ref) {
 });
 
 final sensorSimulatorProvider = Provider<SensorSimulator>((ref) {
-  return SensorSimulator(scenario: _demoScenario);
+  return SensorSimulator(scenario: ref.watch(simulationScenarioProvider));
 });

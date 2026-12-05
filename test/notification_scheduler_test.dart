@@ -14,6 +14,7 @@ void main() {
   late AppDatabase database;
   late BudgetManager budgetManager;
   late NotificationScheduler scheduler;
+  final fixedNow = DateTime(2026, 12, 2, 10);
 
   setUp(() {
     database = AppDatabase(
@@ -24,7 +25,7 @@ void main() {
     scheduler = NotificationScheduler(
       budgetManager: budgetManager,
       repository: NotificationRepository(database),
-      clock: () => DateTime(2026, 12, 2, 10),
+      clock: () => fixedNow,
     );
   });
 
@@ -65,7 +66,7 @@ void main() {
 
     expect(decision.level, NotificationLevel.l1);
     expect(decision.deliveredAt, isNotNull);
-    expect(await budgetManager.usedToday(), 0);
+    expect(await budgetManager.usedToday(now: fixedNow), 0);
   });
 
   test('L2 消耗预算，第四次进入延迟队列并在间隙投递最高价值项', () async {
@@ -110,7 +111,7 @@ void main() {
     expect(delivered, isNotNull);
     expect(delivered!.deliveredAt, isNotNull);
     expect(delivered.queued, isFalse);
-    expect(await budgetManager.usedToday(), 4);
+    expect(await budgetManager.usedToday(now: fixedNow), 4);
   });
 
   test('L3 和调度关闭都不消耗 L2 预算', () async {
@@ -127,7 +128,7 @@ void main() {
       userInitiated: true,
     );
     expect(interaction.level, NotificationLevel.l3);
-    expect(await budgetManager.usedToday(), 0);
+    expect(await budgetManager.usedToday(now: fixedNow), 0);
 
     await budgetManager.setSchedulerEnabled(false);
     final disabled = await scheduler.decide(
@@ -142,7 +143,7 @@ void main() {
       informationType: '空转提醒',
     );
     expect(disabled.level, NotificationLevel.l0);
-    expect(await budgetManager.usedToday(), 0);
+    expect(await budgetManager.usedToday(now: fixedNow), 0);
   });
 }
 

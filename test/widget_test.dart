@@ -11,8 +11,10 @@ import 'package:flow_echo/data/repositories/scene_session_repository.dart';
 import 'package:flow_echo/domain/engine/feature_extractor.dart';
 import 'package:flow_echo/domain/engine/state_engine.dart';
 import 'package:flow_echo/features/correction/correction_sheet.dart';
+import 'package:flow_echo/features/debug/demo_data_page.dart';
 import 'package:flow_echo/providers/app_providers.dart';
 import 'package:flow_echo/simulation/sensor_simulator.dart';
+import 'package:flow_echo/simulation/simulation_scenario.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -81,5 +83,32 @@ void main() {
     expect(find.text('不是这个状态'), findsOneWidget);
     expect(find.text('场景标签错了'), findsOneWidget);
     expect(find.text('数据不准'), findsOneWidget);
+  });
+
+  testWidgets('演示页提供五种剧本和 28 天种子入口', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: DemoDataPage()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('顺流'), findsOneWidget);
+    expect(find.text('攻坚'), findsOneWidget);
+    expect(find.text('空转'), findsOneWidget);
+    expect(find.text('苦撑'), findsOneWidget);
+    expect(find.text('模糊'), findsOneWidget);
+    expect(find.text('生成 28 天演示记录'), findsOneWidget);
+    expect(find.text('清理演示记录'), findsOneWidget);
+
+    await tester.tap(find.text('攻坚'));
+    await tester.pump();
+    expect(
+      container.read(simulationScenarioProvider),
+      SimulationScenario.challenge,
+    );
   });
 }

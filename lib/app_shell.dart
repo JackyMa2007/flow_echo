@@ -17,6 +17,12 @@ class AppShell extends StatelessWidget {
         actions: [
           if (kDebugMode)
             IconButton(
+              tooltip: '演示剧本与数据（测试构建）',
+              onPressed: () => context.push('/debug/demo'),
+              icon: const Icon(Icons.science_outlined),
+            ),
+          if (kDebugMode)
+            IconButton(
               tooltip: '通知触发日志（测试构建）',
               onPressed: () => context.push('/debug/notifications'),
               icon: const Icon(Icons.receipt_long_outlined),

@@ -116,6 +116,15 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    // 切换演示剧本会重建控制器；新实例必须再次启动，否则会停在加载态。
+    ref.listen<HomeLiveController>(homeLiveControllerProvider, (
+      previous,
+      next,
+    ) {
+      if (previous != next) {
+        unawaited(next.start());
+      }
+    });
     final controller = ref.watch(homeLiveControllerProvider);
 
     return ListenableBuilder(
