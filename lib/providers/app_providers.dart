@@ -32,6 +32,7 @@ import '../services/copy_service.dart';
 import '../services/csv_export_service.dart';
 import '../services/demo_data_seeder.dart';
 import '../services/recovery_activity_loader.dart';
+import '../simulation/demo_sensor_simulator.dart';
 import '../simulation/sensor_simulator.dart';
 import '../simulation/simulation_scenario.dart';
 
@@ -306,5 +307,5 @@ final stateEngineProvider = Provider<StateEngine>((ref) {
 });
 
 final sensorSimulatorProvider = Provider<SensorSimulator>((ref) {
-  return SensorSimulator(scenario: ref.watch(simulationScenarioProvider));
+  return DemoSensorSimulator(scenario: ref.watch(simulationScenarioProvider));
 });
